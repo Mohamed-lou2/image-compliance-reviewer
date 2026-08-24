@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Image Review Queue</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap');
+
+  :root {
+    --bg: #0d0d0d;
+    --surface: #161616;
+    --border: #2a2a2a;
+    --accent: #00e5a0;
+    --danger: #ff4757;
+    --warn: #ffa502;
+    --purple: #7c6fff;
+    --text: #f0f0f0;
+    --muted: #666;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Syne', sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
+
+  /* ── STEP 1 ── */
+  #step-input {
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; min-height: 100vh; padding: 2rem; gap: 1.5rem;
+  }
+
+  .title { font-size: 2.8rem; font-weight: 800; letter-spacing: -1px; text-align: center; }
+  .title span { color: var(--accent); }
+  .subtitle { color: var(--muted); font-family: 'Space Mono', monospace; font-size: 0.78rem; text-align: center; max-width: 600px; line-height: 1.7; }
+
+  .format-box {
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 8px;
+    padding: 1rem 1.5rem; font-family: 'Space Mono', monospace;
+    font-size: 0.7rem; color: var(--muted); max-width: 700px; width: 100%; line-height: 2;
+  }
+  .format-box strong { color: var(--text); }
+  .format-box code { background: rgba(0,229,160,0.08); color: var(--accent); padding: 0.1rem 0.4rem; border-radius: 3px; }
+
+  textarea {
+    width: 100%; max-width: 700px; height: 240px;
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--text); font-family: 'Space Mono', monospace;
+    font-size: 0.72rem; padding: 1rem; border-radius: 8px;
+    resize: vertical; outline: none; transition: border-color 0.2s;
+  }
+  textarea:focus { border-color: var(--accent); }
+
+  .btn-start {
+    background: var(--accent); color: #000;
+    font-family: 'Syne', sans-serif; font-weight: 700; font-size: 1rem;
+    border: none; padding: 0.85rem 2.5rem; border-radius: 6px;
+    cursor: pointer; transition: transform 0.15s, opacity 0.15s;
+  }
+  .btn-start:hover { opacity: 0.85; transform: translateY(-1px); }
+
+  /* Resume banner */
+  #resume-banner {
+    display: none; background: var(--surface); border: 1px solid var(--purple);
+    border-radius: 10px; padding: 1rem 1.5rem; max-width: 700px; width: 100%;
+    font-family: 'Space Mono', monospace; font-size: 0.72rem; color: var(--muted);
+    gap: 1rem; align-items: center; flex-wrap: wrap;
+  }
+  #resume-banner .rb-info { flex: 1; line-height: 1.7; }
+  #resume-banner strong { color: var(--purple); }
+  .btn-resume { background: var(--purple); color: #fff; font-family: 'Syne', sans-serif; font-weight: 700; font-size: 0.85rem; border: none; padding: 0.65rem 1.4rem; border-radius: 6px; cursor: pointer; white-space: nowrap; transition: opacity 0.15s; }
+  .btn-resume:hover { opacity: 0.85; }
+  .btn-discard { background: transparent; color: var(--muted); border: 1px solid var(--border); font-family: 'Space Mono', monospace; font-size: 0.68rem; padding: 0.55rem 1rem; border-radius: 6px; cursor: pointer; white-space: nowrap; transition: border-color 0.15s; }
+  .btn-discard:hover { border-color: var(--danger); color: var(--danger); }
+
+  /* ── STEP 2 ── */
+  #step-review { display: none; flex-direction: column; min-height: 100vh; }
+
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 1rem 2rem; border-bottom: 1px solid var(--border);
+    background: var(--surface); position: sticky; top: 0; z-index: 100;
+    flex-wrap: wrap; gap: 0.5rem;
+  }
+  .topbar-title { font-size: 1.1rem; font-weight: 700; }
+
+  .progress-wrap { display: flex; align-items: center; gap: 0.75rem; font-family: 'Space Mono', monospace; font-size: 0.75rem; color: var(--muted); }
+  .progress-bar-outer { width: 160px; height: 4px; background: var(--border); border-radius: 999px; overflow: hidden; }
+  .progress-bar-inner { height: 100%; background: var(--accent); border-radius: 999px; transition: width 0.3s; }
+
+  .stats { display: flex; gap: 0.8rem; font-family: 'Space Mono', monospace; font-size: 0.72rem; flex-wrap: wrap; }
+  .stat { display: flex; align-items: center; gap: 0.3rem; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .dot-ok { background: var(--accent); } .dot-bad { background: var(--danger); } .dot-skip { background: var(--warn); }
+
+  .nav-btns { display: flex; gap: 0.5rem; }
+  .btn-nav { background: var(--surface); color: var(--muted); border: 1px solid var(--border); font-family: 'Space Mono', monospace; font-size: 0.72rem; padding: 0.5rem 1rem; border-radius: 6px; cursor: pointer; transition: border-color 0.15s; }
+  .btn-nav:hover { border-color: var(--accent); color: var(--text); }
+  .btn-save-top { background: var(--purple); color: #fff; font-family: 'Syne', sans-serif; font-weight: 700; font-size: 0.75rem; border: none; padding: 0.5rem 1.1rem; border-radius: 6px; cursor: pointer; transition: opacity 0.15s; }
+  .btn-save-top:hover { opacity: 0.85; }
+
+  .save-toast {
+    display: none; position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%);
+    background: var(--purple); color: #fff; font-family: 'Space Mono', monospace; font-size: 0.75rem;
+    padding: 0.6rem 1.4rem; border-radius: 6px; z-index: 9999; animation: fadeUp 0.3s ease; white-space: nowrap;
+  }
+  @keyframes fadeUp { from { opacity: 0; transform: translateX(-50%) translateY(8px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+
+  .review-body { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 2rem; gap: 1.2rem; }
+
+  .store-id-bar { display: flex; align-items: center; gap: 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 1.5rem; width: 100%; max-width: 700px; }
+  .store-id-label { font-family: 'Space Mono', monospace; font-size: 0.68rem; color: var(--muted); white-space: nowrap; }
+  .store-id-value { font-family: 'Space Mono', monospace; font-size: 1.3rem; font-weight: 700; color: var(--accent); letter-spacing: 2px; flex: 1; }
+  .store-id-hint  { font-family: 'Space Mono', monospace; font-size: 0.62rem; color: var(--muted); text-align: right; }
+
+  .url-label { font-family: 'Space Mono', monospace; font-size: 0.68rem; color: var(--muted); text-align: center; word-break: break-all; max-width: 700px; }
+
+  .img-frame { width: 100%; max-width: 700px; min-height: 340px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; }
+  .img-frame img { max-width: 100%; max-height: 460px; object-fit: contain; display: block; border-radius: 8px; cursor: zoom-in; transition: transform 0.15s; }
+  .img-frame img:hover { transform: scale(1.01); }
+  .zoom-hint { position: absolute; bottom: 10px; right: 12px; background: rgba(0,0,0,0.65); color: var(--accent); font-family: 'Space Mono', monospace; font-size: 0.6rem; padding: 0.25rem 0.5rem; border-radius: 4px; pointer-events: none; }
+  .img-status { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem; font-family: 'Space Mono', monospace; font-size: 0.8rem; color: var(--muted); }
+  .spinner { width: 32px; height: 32px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Action buttons ── */
+  .actions { display: flex; flex-direction: column; gap: 0.75rem; width: 100%; max-width: 700px; }
+
+  .btn-action {
+    font-family: 'Syne', sans-serif; font-weight: 700; font-size: 1.05rem;
+    border: none; padding: 1rem 1.5rem; border-radius: 8px;
+    cursor: pointer; transition: transform 0.15s, opacity 0.15s, box-shadow 0.15s;
+    display: flex; align-items: center; justify-content: center; gap: 0.5rem;
+    width: 100%;
+  }
+  .btn-action:hover { transform: translateY(-2px); opacity: 0.88; box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
+  .btn-action:active { transform: translateY(0); }
+
+  .btn-ok   { background: var(--accent); color: #000; font-size: 1.1rem; }
+  .btn-bad  { background: var(--danger); color: #fff; }
+  .btn-skip { background: var(--border); color: var(--text); }
+
+  /* ── LIGHTBOX ── */
+  #lightbox { display: none; position: fixed; inset: 0; z-index: 999; background: rgba(0,0,0,0.93); align-items: center; justify-content: center; cursor: zoom-out; }
+  #lightbox.active { display: flex; }
+  #lightbox img { max-width: 92vw; max-height: 92vh; object-fit: contain; border-radius: 6px; box-shadow: 0 0 60px rgba(0,229,160,0.12); animation: zoomIn 0.2s ease; }
+  @keyframes zoomIn { from { opacity: 0; transform: scale(0.93); } to { opacity: 1; transform: scale(1); } }
+  #lightbox-close { position: absolute; top: 1.2rem; right: 1.5rem; color: var(--muted); font-size: 2rem; cursor: pointer; line-height: 1; transition: color 0.15s; }
+  #lightbox-close:hover { color: var(--text); }
+  #lightbox-store-id { position: absolute; top: 1.2rem; left: 1.5rem; background: rgba(0,0,0,0.75); border: 1px solid var(--accent); border-radius: 6px; padding: 0.5rem 1rem; font-family: 'Space Mono', monospace; font-size: 0.7rem; color: var(--muted); }
+  #lightbox-store-id span { display: block; font-size: 1.1rem; font-weight: 700; color: var(--accent); letter-spacing: 2px; margin-top: 0.2rem; }
+  #lightbox-hint { position: absolute; bottom: 1.2rem; left: 50%; transform: translateX(-50%); font-family: 'Space Mono', monospace; font-size: 0.65rem; color: var(--muted); }
+
+  /* ── STEP 3 ── */
+  #step-results { display: none; flex-direction: column; align-items: center; padding: 2rem; gap: 1.5rem; min-height: 100vh; }
+  .results-title { font-size: 2rem; font-weight: 800; letter-spacing: -1px; }
+  .results-summary { display: flex; gap: 1rem; flex-wrap: wrap; justify-content: center; }
+  .summary-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1rem 1.4rem; text-align: center; }
+  .summary-card .num { font-size: 1.9rem; font-weight: 800; display: block; }
+  .summary-card .lbl { font-family: 'Space Mono', monospace; font-size: 0.62rem; color: var(--muted); }
+  .num-ok { color: var(--accent); } .num-bad { color: var(--danger); } .num-skip { color: var(--warn); }
+
+  .results-table { width: 100%; max-width: 960px; border-collapse: collapse; font-family: 'Space Mono', monospace; font-size: 0.67rem; }
+  .results-table th { text-align: left; padding: 0.6rem 0.8rem; color: var(--muted); border-bottom: 1px solid var(--border); }
+  .results-table td { padding: 0.5rem 0.8rem; border-bottom: 1px solid var(--border); word-break: break-all; vertical-align: middle; }
+
+  .badge { padding: 0.2rem 0.6rem; border-radius: 4px; font-size: 0.62rem; font-weight: 700; white-space: nowrap; }
+  .badge-ok      { background: rgba(0,229,160,0.15); color: var(--accent); }
+  .badge-bad     { background: rgba(255,71,87,0.15);  color: var(--danger); }
+  .badge-skip    { background: rgba(255,165,2,0.15);  color: var(--warn); }
+  .badge-pending { background: rgba(255,255,255,0.08); color: var(--muted); }
+
+  .id-cell { color: var(--accent); font-weight: 700; letter-spacing: 1px; }
+  .done-btns { display: flex; gap: 1rem; flex-wrap: wrap; justify-content: center; }
+
+  .btn-export { background: var(--accent); color: #000; font-family: 'Syne', sans-serif; font-weight: 700; border: none; padding: 0.8rem 2rem; border-radius: 6px; cursor: pointer; font-size: 0.95rem; transition: opacity 0.15s; }
+  .btn-export:hover { opacity: 0.85; }
+  .btn-restart { background: transparent; color: var(--muted); border: 1px solid var(--border); font-family: 'Syne', sans-serif; font-weight: 700; padding: 0.8rem 2rem; border-radius: 6px; cursor: pointer; font-size: 0.95rem; transition: border-color 0.15s; }
+  .btn-restart:hover { border-color: var(--accent); color: var(--text); }
+
+  a.url-link { color: var(--accent); text-decoration: none; }
+  a.url-link:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+
+<!-- LIGHTBOX -->
+<div id="lightbox" onclick="closeLightbox()">
+  <span id="lightbox-close" onclick="closeLightbox()">×</span>
+  <div id="lightbox-store-id">Expected Store ID<span id="lb-store-id-val">—</span></div>
+  <img id="lightbox-img" src="" alt="Zoomed">
+  <div id="lightbox-hint">Click anywhere or press ESC to close</div>
+</div>
+
+<!-- SAVE TOAST -->
+<div class="save-toast" id="save-toast">💾 Progress saved!</div>
+
+<!-- STEP 1 -->
+<div id="step-input">
+  <div class="title">Image <span>Review</span> Queue</div>
+  <div class="subtitle">Paste one entry per line — URL followed by a pipe <strong style="color:var(--accent)">|</strong> and the store ID.</div>
+  <div class="format-box">
+    <strong>Format (one per line):</strong><br>
+    <code>IMAGE_URL | STORE_ID</code><br><br>
+    <strong>Example:</strong><br>
+    <code>https://d3ntphuysscz1r.cloudfront.net/files/XXXX.jpg | ST-00142</code><br><br>
+    <strong>Note:</strong> Store ID is optional — you can paste just the URL if needed.
+  </div>
+
+  <div id="resume-banner">
+    <div class="rb-info">
+      💾 <strong>Saved session found!</strong><br>
+      You have a previous review in progress.<br>
+      <span id="resume-info"></span>
+    </div>
+    <button class="btn-resume" onclick="resumeSession()">▶ Resume</button>
+    <button class="btn-discard" onclick="discardSession()">✕ Discard</button>
+  </div>
+
+  <textarea id="url-input" placeholder="https://d3ntphuysscz1r.cloudfront.net/files/XXXX.jpg | ST-00142&#10;https://d3ntphuysscz1r.cloudfront.net/files/YYYY.jpg | ST-00789"></textarea>
+  <button class="btn-start" onclick="startReview()">Start Review →</button>
+</div>
+
+<!-- STEP 2 -->
+<div id="step-review">
+  <div class="topbar">
+    <div class="topbar-title">🖼 Image Checker</div>
+    <div class="progress-wrap">
+      <div class="progress-bar-outer">
+        <div class="progress-bar-inner" id="progress-bar" style="width:0%"></div>
+      </div>
+      <span id="progress-text">0 / 0</span>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="dot dot-ok"></div><span id="count-ok">0</span> Compliant</div>
+      <div class="stat"><div class="dot dot-bad"></div><span id="count-bad">0</span> Not Compliant</div>
+      <div class="stat"><div class="dot dot-skip"></div><span id="count-skip">0</span> Skip</div>
+    </div>
+    <div class="nav-btns">
+      <button class="btn-save-top" onclick="saveProgress()">💾 Save</button>
+      <button class="btn-nav" onclick="goPrev()">← Prev</button>
+      <button class="btn-nav" onclick="goNext()">Next →</button>
+      <button class="btn-nav" onclick="finishReview()">Finish</button>
+    </div>
+  </div>
+
+  <div class="review-body">
+    <div class="store-id-bar">
+      <div class="store-id-label">Expected<br>Store ID</div>
+      <div class="store-id-value" id="store-id-display">—</div>
+      <div class="store-id-hint">Check this ID<br>against the receipt</div>
+    </div>
+
+    <div class="url-label" id="current-url"></div>
+
+    <div class="img-frame" id="img-frame">
+      <div class="img-status"><div class="spinner"></div><span>Loading...</span></div>
+    </div>
+
+    <div class="actions">
+      <button class="btn-action btn-ok"   onclick="mark('COMPLIANT')">✅ COMPLIANT</button>
+      <button class="btn-action btn-bad"  onclick="mark('NOT COMPLIANT')">❌ NOT COMPLIANT</button>
+      <button class="btn-action btn-skip" onclick="mark('SKIP')">⏭ SKIP</button>
+    </div>
+  </div>
+</div>
+
+<!-- STEP 3 -->
+<div id="step-results">
+  <div class="results-title">Review Complete</div>
+  <div class="results-summary">
+    <div class="summary-card"><span class="num num-ok"  id="res-ok">0</span><span class="lbl">COMPLIANT ✅</span></div>
+    <div class="summary-card"><span class="num num-bad" id="res-bad">0</span><span class="lbl">NOT COMPLIANT ❌</span></div>
+    <div class="summary-card"><span class="num num-skip" id="res-skip">0</span><span class="lbl">SKIPPED ⏭</span></div>
+    <div class="summary-card"><span class="num" id="res-total" style="color:var(--text)">0</span><span class="lbl">TOTAL</span></div>
+  </div>
+  <table class="results-table">
+    <thead>
+      <tr><th>#</th><th>URL</th><th>Store ID</th><th>Result</th></tr>
+    </thead>
+    <tbody id="results-body"></tbody>
+  </table>
+  <div class="done-btns">
+    <button class="btn-export" onclick="exportCSV()">⬇ Export CSV</button>
+    <button class="btn-restart" onclick="restart()">↩ Start Over</button>
+  </div>
+</div>
+
+<script>
+  const STORAGE_KEY = 'image_review_session';
+  let entries = [];
+  let current = 0;
+
+  window.addEventListener('load', () => {
+    const saved = loadSession();
+    if (saved) {
+      const done = saved.entries.filter(e => e.status !== 'pending').length;
+      document.getElementById('resume-info').textContent =
+        `${done} of ${saved.entries.length} reviewed — paused at image ${saved.current + 1}`;
+      document.getElementById('resume-banner').style.display = 'flex';
+    }
+  });
+
+  function saveProgress() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ entries, current, savedAt: new Date().toISOString() }));
+    showToast('💾 Progress saved!');
+  }
+
+  function loadSession() {
+    try { const raw = localStorage.getItem(STORAGE_KEY); return raw ? JSON.parse(raw) : null; }
+    catch { return null; }
+  }
+
+  function resumeSession() {
+    const saved = loadSession();
+    if (!saved) return;
+    entries = saved.entries;
+    current = saved.current;
+    document.getElementById('url-input').value =
+      entries.map(e => e.storeId ? `${e.url} | ${e.storeId}` : e.url).join('\n');
+    document.getElementById('resume-banner').style.display = 'none';
+    document.getElementById('step-input').style.display = 'none';
+    document.getElementById('step-review').style.display = 'flex';
+    showImage(current);
+    updateProgress();
+  }
+
+  function discardSession() {
+    localStorage.removeItem(STORAGE_KEY);
+    document.getElementById('resume-banner').style.display = 'none';
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('save-toast');
+    t.textContent = msg;
+    t.style.display = 'block';
+    setTimeout(() => { t.style.display = 'none'; }, 2200);
+  }
+
+  function openLightbox(src, storeId) {
+    document.getElementById('lightbox-img').src = src;
+    document.getElementById('lb-store-id-val').textContent = storeId || '—';
+    document.getElementById('lightbox').classList.add('active');
+  }
+  function closeLightbox() { document.getElementById('lightbox').classList.remove('active'); }
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeLightbox();
+    if (e.key === 's' || e.key === 'S') saveProgress();
+  });
+
+  function parseLine(line) {
+    const parts = line.split('|');
+    return { url: parts[0].trim(), storeId: parts[1] ? parts[1].trim() : '', status: 'pending' };
+  }
+
+  function startReview() {
+    const raw = document.getElementById('url-input').value.trim();
+    const lines = raw.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+    if (!lines.length) { alert('Please paste at least one entry.'); return; }
+    entries = lines.map(parseLine);
+    current = 0;
+    document.getElementById('step-input').style.display = 'none';
+    document.getElementById('step-review').style.display = 'flex';
+    showImage(current);
+  }
+
+  function showImage(idx) {
+    if (idx >= entries.length) { finishReview(); return; }
+    const entry = entries[idx];
+    const frame = document.getElementById('img-frame');
+    document.getElementById('store-id-display').textContent = entry.storeId || 'N/A';
+    document.getElementById('current-url').textContent = `[${idx + 1}/${entries.length}] ${entry.url}`;
+    frame.innerHTML = '<div class="img-status"><div class="spinner"></div><span>Loading...</span></div>';
+
+    const img = new Image();
+    img.onload = () => {
+      frame.innerHTML = '';
+      img.style.maxWidth = '100%';
+      img.style.maxHeight = '460px';
+      img.style.objectFit = 'contain';
+      img.style.borderRadius = '8px';
+      img.style.cursor = 'zoom-in';
+      img.onclick = () => openLightbox(entry.url, entry.storeId);
+      frame.appendChild(img);
+      const hint = document.createElement('div');
+      hint.className = 'zoom-hint';
+      hint.textContent = '🔍 Click to zoom';
+      frame.appendChild(hint);
+    };
+    img.onerror = () => {
+      frame.innerHTML = '<div class="img-status">⚠️<span style="color:#ff4757">Failed to load image</span><span style="font-size:0.65rem;margin-top:0.3rem">Mark as not compliant or skip</span></div>';
+    };
+    img.src = entry.url;
+    updateProgress();
+  }
+
+  function mark(status) {
+    entries[current].status = status;
+    updateProgress();
+    if ((current + 1) % 10 === 0) { saveProgress(); showToast('💾 Auto-saved!'); }
+    current++;
+    if (current < entries.length) showImage(current);
+    else finishReview();
+  }
+
+  function goPrev() { if (current > 0) { current--; showImage(current); } }
+  function goNext() { if (current < entries.length - 1) { current++; showImage(current); } }
+
+  function updateProgress() {
+    const done = entries.filter(e => e.status !== 'pending').length;
+    const pct  = entries.length ? (done / entries.length * 100) : 0;
+    document.getElementById('progress-bar').style.width = pct + '%';
+    document.getElementById('progress-text').textContent = `${done} / ${entries.length}`;
+    document.getElementById('count-ok').textContent   = entries.filter(e => e.status === 'COMPLIANT').length;
+    document.getElementById('count-bad').textContent  = entries.filter(e => e.status === 'NOT COMPLIANT').length;
+    document.getElementById('count-skip').textContent = entries.filter(e => e.status === 'SKIP').length;
+  }
+
+  function finishReview() {
+    localStorage.removeItem(STORAGE_KEY);
+    document.getElementById('step-review').style.display = 'none';
+    const res = document.getElementById('step-results');
+    res.style.display = 'flex';
+    res.style.flexDirection = 'column';
+
+    document.getElementById('res-ok').textContent    = entries.filter(e => e.status === 'COMPLIANT').length;
+    document.getElementById('res-bad').textContent   = entries.filter(e => e.status === 'NOT COMPLIANT').length;
+    document.getElementById('res-skip').textContent  = entries.filter(e => e.status === 'SKIP').length;
+    document.getElementById('res-total').textContent = entries.length;
+
+    const tbody = document.getElementById('results-body');
+    tbody.innerHTML = '';
+    entries.forEach((e, i) => {
+      const cls = e.status === 'COMPLIANT' ? 'badge-ok' : e.status === 'SKIP' ? 'badge-skip' : e.status === 'pending' ? 'badge-pending' : 'badge-bad';
+      tbody.innerHTML += `
+        <tr>
+          <td>${i + 1}</td>
+          <td><a class="url-link" href="${e.url}" target="_blank">${e.url}</a></td>
+          <td class="id-cell">${e.storeId || '—'}</td>
+          <td><span class="badge ${cls}">${e.status}</span></td>
+        </tr>`;
+    });
+  }
+
+  function exportCSV() {
+    let csv = 'Index,URL,Store ID,Result\n';
+    entries.forEach((e, i) => {
+      csv += `${i + 1},"${e.url}","${e.storeId}","${e.status}"\n`;
+    });
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'image_review_results.csv';
+    a.click();
+  }
+
+  function restart() {
+    entries = []; current = 0;
+    localStorage.removeItem(STORAGE_KEY);
+    document.getElementById('step-results').style.display = 'none';
+    document.getElementById('url-input').value = '';
+    document.getElementById('step-input').style.display = 'flex';
+  }
+</script>
+</body>
+</html>
